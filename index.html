@@ -30,12 +30,15 @@ input:focus-visible,button:focus-visible,textarea:focus-visible{outline:3px soli
 .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
 .btn.sm{padding:5px 10px;font-size:.88rem}
 .btn.del{color:var(--danger);border-color:var(--line);background:transparent}
-.tablebox{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
-table{border-collapse:collapse;width:100%;min-width:560px}
+.tablebox{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto}
+table{border-collapse:collapse;width:100%;min-width:0}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:.85rem;color:var(--mute);font-weight:600}
+th{font-size:.85rem;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--panel);box-shadow:0 1px 0 var(--line);z-index:1}
 tr:last-child td{border-bottom:0}
 td.act{white-space:nowrap;text-align:right}
+td.act .btn{padding:6px 8px;line-height:0;margin-left:2px}
+td a[href^=tel]{white-space:nowrap}
+@media (max-width:520px){.wrap{padding:12px}th,td{padding:8px 4px;font-size:.84rem}td a[href^=tel]{font-size:.8rem}td.act .btn{display:block;margin:0 0 4px auto}td.act .btn:last-child{margin-bottom:0}th{font-size:.76rem}.tag{font-size:.78rem;padding:0 5px;margin:1px 2px 1px 0}.tab{padding:10px 10px}h1{font-size:1.35rem}}
 td a{color:var(--ink)}
 .empty{padding:28px 16px;text-align:center;color:var(--mute)}
 .tag{display:inline-block;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:0 7px;margin:1px 3px 1px 0;font-size:.85rem}
@@ -50,6 +53,12 @@ label{display:block;font-size:.88rem;color:var(--mute);margin:10px 0 4px}
 #toast.on{opacity:1}
 .top{display:flex;align-items:center;gap:10px;margin-bottom:6px;position:relative}
 .top h1{margin:0}
+.lockbox{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+.lockbox[hidden]{display:none}
+.lockbox .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;max-width:420px;width:100%}
+.lockbox h2{margin:8px 0 4px;font-size:1.25rem}
+#lkey{font:700 1.3rem ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;padding:12px;background:var(--soft);border-radius:10px;margin:12px 0;user-select:all;word-break:break-all}
+.lrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .bar select{width:auto;flex:0 0 auto;max-width:42%;padding-left:8px;padding-right:6px}
 .refresh{margin-left:auto;display:inline-flex;align-items:center;gap:6px}
 .refresh:disabled{opacity:.6}
@@ -62,12 +71,12 @@ label{display:block;font-size:.88rem;color:var(--mute);margin:10px 0 4px}
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap" hidden>
   <div class="top">
     <h1>Inventory</h1>
     <button class="btn ghost refresh" id="refresh" aria-label="Refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span>Refresh</span></button>
   </div>
-  <p class="sub">Manage your riders, vendors and customers in one place.</p>
+  <p class="sub">Manage your riders, vendors and customers in one place. Data is saved in this browser and synced to Google Sheets.</p>
 
   <div class="tabs" role="tablist" id="tabs"></div>
 
@@ -80,6 +89,23 @@ label{display:block;font-size:.88rem;color:var(--mute);margin:10px 0 4px}
   <div class="tablebox"><table id="tbl"></table></div>
 
   <p class="note" id="info"></p>
+</div>
+
+<div class="lockbox" id="lock">
+  <div class="card">
+    <img src="icon-192.png" alt="" width="56" height="56">
+    <h2>Approval needed</h2>
+    <p class="note" style="margin-top:0">This device is not approved yet. Enter your name, tap Request access and send the key below to the admin. After approval, tap Check again.</p>
+    <div id="lkey"></div>
+    <label for="lname">Your name</label>
+    <input id="lname" maxlength="40" autocomplete="name">
+    <div class="lrow">
+      <button class="btn" id="lreq">Request access</button>
+      <button class="btn ghost" id="lcheck">Check again</button>
+      <button class="btn ghost" id="lcopy">Copy key</button>
+    </div>
+    <p class="note" id="lmsg" role="status"></p>
+  </div>
 </div>
 
 <dialog id="dlg">
@@ -122,6 +148,15 @@ let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function tagify(s){return String(s||'').split(/[,;]+/).map(x=>x.trim()).filter(Boolean).map(x=>'<span class="tag">'+esc(x)+'</span>').join('');}
 
+function fitBox(){
+  const box=document.querySelector('.tablebox');box.style.maxHeight='';
+  if(!box.offsetParent)return;
+  const trs=$('#tbl').querySelectorAll('tbody tr');
+  if(trs.length<=5||trs[0].querySelector('.empty'))return;
+  let h=$('#tbl thead').offsetHeight;for(let i=0;i<5;i++)h+=trs[i].offsetHeight;
+  box.style.maxHeight=(h+2)+'px';
+}
+window.addEventListener('resize',()=>fitBox());
 function render(){
   syncSort();
   $('#tabs').innerHTML=Object.keys(CFG).map(k=>'<button class="tab" role="tab" data-t="'+k+'" aria-selected="'+(k===tab)+'">'+CFG[k].label+'<span class="n">'+data[k].length+'</span></button>').join('');
@@ -135,9 +170,9 @@ function render(){
       if(k==='phone')return '<td>'+(v?'<a href="tel:'+esc(v.replace(/[^\d+]/g,''))+'">'+esc(v)+'</a>':'')+'</td>';
       if(k==='tags')return '<td>'+tagify(v)+'</td>';
       return '<td>'+esc(v)+'</td>';
-    }).join('')+'<td class="act"><button class="btn sm ghost" data-e="'+r._k+'">Edit</button> <button class="btn sm del" data-d="'+r._k+'">Delete</button></td></tr>';
+    }).join('')+'<td class="act"><button class="btn sm ghost" data-e="'+r._k+'" aria-label="Edit" title="Edit"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button><button class="btn sm del" data-d="'+r._k+'" aria-label="Delete" title="Delete"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button></td></tr>';
   });
-  $('#tbl').innerHTML=h+'</tbody>';
+  $('#tbl').innerHTML=h+'</tbody>';fitBox();
 }
 
 function openForm(key){
@@ -241,45 +276,76 @@ $('#txtclose').onclick=()=>$('#txt').close();
 
 
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyQMc2xYMuItsxZQnwIUUpGVGIwI7t5YwkQySfUhgPMznMDtoC79qP9-n1JQXbsl_XHig/exec';
-const CODE_KEY='rider-manager-code';
-let pt=null,pushing=false,dirty=false;
-function getCode(){
-  let c='';try{c=localStorage.getItem(CODE_KEY)||'';}catch(e){}
-  if(!c){c=(prompt('Enter the access code')||'').trim();try{localStorage.setItem(CODE_KEY,c);}catch(e){}}
-  return c;
+const DEV_KEY='rider-manager-device',OK_KEY='rider-manager-approved';
+let pt=null,pushing=false,dirty=false,locked=false,memKey='';
+function deviceKey(){
+  let k=memKey;
+  if(!k){try{k=localStorage.getItem(DEV_KEY)||'';}catch(e){}}
+  if(!/^[A-Z2-9]{16}$/.test(k)){
+    const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',b=new Uint8Array(16);crypto.getRandomValues(b);
+    k=Array.from(b,x=>A[x%32]).join('');
+    try{localStorage.setItem(DEV_KEY,k);}catch(e){}
+  }
+  memKey=k;return k;
 }
-function badCode(){try{localStorage.removeItem(CODE_KEY);}catch(e){}setInfo('Access Unauthorized. Reopen to Try Again.');}
+async function api(body){
+  const r=await fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({key:deviceKey()},body))});
+  return r.json();
+}
 function setInfo(m){$('#info').textContent=m;}
+function showLock(msg){locked=true;document.querySelector('.wrap').hidden=true;$('#lock').hidden=false;$('#lkey').textContent=deviceKey().replace(/(.{4})(?=.)/g,'$1-');$('#lmsg').textContent=msg||'';}
+function wasApproved(){try{return localStorage.getItem(OK_KEY)==='1';}catch(e){return false;}}
+function showApp(){locked=false;$('#lock').hidden=true;document.querySelector('.wrap').hidden=false;render();}
+function approvedOk(){try{localStorage.setItem(OK_KEY,'1');}catch(e){}if(locked)showApp();}
+function unreachable(){setInfo('Could not reach Google Sheets.');if(locked){if(wasApproved())showApp();else $('#lmsg').textContent='Could not reach the server. Check your internet and tap Check again.';}}
+function denied(){
+  dirty=false;let was=false;try{was=localStorage.getItem(OK_KEY)==='1';}catch(e){}
+  if(was){data={riders:[],vendors:[],customers:[]};try{localStorage.removeItem(KEY);localStorage.removeItem(OK_KEY);}catch(e){}render();}
+  showLock('This device is not approved yet. Enter your name, tap Request access and send the key to the admin. After approval, tap Check again.');
+}
 function queuePush(){dirty=true;setInfo('Syncing…');clearTimeout(pt);pt=setTimeout(push,800);}
 async function push(){
   if(pushing){pt=setTimeout(push,800);return;}
   pushing=true;dirty=false;
   try{
-    const r=await fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({code:getCode(),data})});
-    const j=await r.json();
-    if(j.error){pushing=false;dirty=true;if(j.error==='denied')badCode();else setInfo('Sync failed.');return;}
-    pushing=false;setInfo(dirty?'Syncing…':'Synced to Server at '+new Date().toLocaleTimeString());
-  }catch(e){pushing=false;dirty=true;setInfo('Sync failed. Your data is safe in this app and will sync on the next change.');toast('Sync failed');}
+    const j=await api({action:'save',data});
+    pushing=false;
+    if(j.error){if(j.error==='denied')denied();else{dirty=true;setInfo('Sync failed.');}return;}
+    approvedOk();setInfo(dirty?'Syncing…':'Synced to Google Sheets at '+new Date().toLocaleTimeString());
+  }catch(e){pushing=false;dirty=true;setInfo('Sync failed. Your data is safe in this browser and will sync on the next change.');toast('Sync failed');}
 }
 async function pull(){
   if(pushing||dirty)return;
-  setInfo('Loading from Server…');
+  setInfo('Loading from Google Sheets…');
   try{
-    const r=await fetch(SCRIPT_URL+'?code='+encodeURIComponent(getCode()));
-    const d=await r.json();
-    if(d.error){if(d.error==='denied')badCode();else setInfo('Could not read data from Server.');return;}
+    const d=await api({action:'get'});
+    if(d.error){if(d.error==='denied')denied();else unreachable();return;}
+    approvedOk();
     const has=Object.keys(CFG).some(k=>d[k]&&d[k].length);
-    if(has){for(const k in CFG)data[k]=d[k]||[];try{localStorage.setItem(KEY,JSON.stringify(data));}catch(e){}render();setInfo('Synced from Server at '+new Date().toLocaleTimeString());}
+    if(has){for(const k in CFG)data[k]=d[k]||[];try{localStorage.setItem(KEY,JSON.stringify(data));}catch(e){}render();setInfo('Synced from Google Sheets at '+new Date().toLocaleTimeString());}
     else if(Object.keys(CFG).some(k=>data[k].length))queuePush();
-    else setInfo('Connected to Server. Nothing saved yet.');
-  }catch(e){setInfo('Could not reach Server.');}
+    else setInfo('Connected to Google Sheets. Nothing saved yet.');
+  }catch(e){unreachable();}
 }
+$('#lreq').onclick=async()=>{
+  const label=$('#lname').value.trim();
+  if(!label){$('#lmsg').textContent='Please enter your name first.';return;}
+  $('#lmsg').textContent='Sending request…';
+  try{
+    const j=await api({action:'register',label});
+    const m={PENDING:'Request sent. Ask the admin to approve it, then tap Check again.',APPROVED:'Approved. Loading…',BLOCKED:'This device has been blocked by the admin.',FULL:'Too many pending requests. Contact the admin.'};
+    $('#lmsg').textContent=m[j.status]||'Could not send the request.';
+    if(j.status==='APPROVED')pull();
+  }catch(e){$('#lmsg').textContent='Could not reach the server.';}
+};
+$('#lcheck').onclick=()=>{$('#lmsg').textContent='Checking…';pull();};
+$('#lcopy').onclick=async()=>{try{await navigator.clipboard.writeText(deviceKey());toast('Key copied');}catch(e){toast('Copy failed. Select the key and copy it.');}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull();});
 
 $('#sort').onchange=e=>{sortBy=e.target.value;render();};
 $('#refresh').onclick=async()=>{const b=$('#refresh');b.disabled=true;clearTimeout(pt);if(dirty)await push();await pull();b.disabled=false;};
 
-load();render();pull();
+load();render();showLock('Checking approval…');pull();
 </script>
 </body>
 </html>
