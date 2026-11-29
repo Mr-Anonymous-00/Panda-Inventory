@@ -29,7 +29,7 @@ input:focus-visible,button:focus-visible,textarea:focus-visible{outline:3px soli
 .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
 .btn.sm{padding:5px 10px;font-size:.88rem}
 .btn.del{color:var(--danger);border-color:var(--line);background:transparent}
-.tablebox{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto}
+.tablebox{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;height:584px}
 table{border-collapse:collapse;width:100%;min-width:560px}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:.85rem;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--panel);box-shadow:0 1px 0 var(--line);z-index:1}
@@ -139,6 +139,8 @@ label{display:block;font-size:.88rem;color:var(--mute);margin:10px 0 4px}
     <div class="tablebox"><table id="tbl"></table></div>
   </section>
 
+  <p class="note" id="info"></p>
+
 </div>
 
 <div class="scrim" id="scrim"></div>
@@ -211,14 +213,7 @@ let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function tagify(s){return String(s||'').split(/[,;]+/).map(x=>x.trim()).filter(Boolean).map(x=>'<span class="tag">'+esc(x)+'</span>').join('');}
 
-function fitBox(){
-  const box=document.querySelector('.tablebox');box.style.maxHeight='';
-  if(!box.offsetParent)return;
-  const trs=$('#tbl').querySelectorAll('tbody tr');
-  if(trs.length<=5||trs[0].querySelector('.empty'))return;
-  let h=$('#tbl thead').offsetHeight;for(let i=0;i<5;i++)h+=trs[i].offsetHeight;
-  box.style.maxHeight=(h+2)+'px';
-}
+function fitBox(){}
 window.addEventListener('resize',()=>fitBox());
 function render(){
   syncSort();
@@ -386,7 +381,7 @@ async function api(body){
   const r=await fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({key:deviceKey()},body))});
   return r.json();
 }
-function setInfo(m){}
+function setInfo(m){$('#info').textContent=m;}
 function showLock(msg){locked=true;document.querySelector('.wrap').hidden=true;$('#lock').hidden=false;$('#lkey').textContent=deviceKey().replace(/(.{4})(?=.)/g,'$1-');$('#lmsg').textContent=msg||'';}
 function wasApproved(){try{return localStorage.getItem(OK_KEY)==='1';}catch(e){return false;}}
 function showApp(){locked=false;$('#lock').hidden=true;document.querySelector('.wrap').hidden=false;setView('home');}
