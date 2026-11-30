@@ -29,7 +29,7 @@ input:focus-visible,button:focus-visible,textarea:focus-visible{outline:3px soli
 .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
 .btn.sm{padding:5px 10px;font-size:.88rem}
 .btn.del{color:var(--danger);border-color:var(--line);background:transparent}
-.tablebox{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;height:584px}
+.tablebox{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;height:420px}
 table{border-collapse:collapse;width:100%;min-width:560px}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:.85rem;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--panel);box-shadow:0 1px 0 var(--line);z-index:1}
@@ -49,6 +49,18 @@ label{display:block;font-size:.88rem;color:var(--mute);margin:10px 0 4px}
 #toast.on{opacity:1}
 .top{display:flex;align-items:center;gap:10px;margin-bottom:6px;position:relative}
 .wrap[hidden]{display:none}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.stat{appearance:none;font:inherit;color:var(--ink);cursor:pointer;text-align:center;padding:14px 6px;border-radius:14px;border:1px solid #f6c1d6;background:linear-gradient(150deg,#fff3f8,#fcdfeb);transition:transform .15s ease,box-shadow .15s ease}
+.stat:hover{box-shadow:0 4px 14px rgba(215,15,100,.16)}
+.stat:active{transform:scale(.96)}
+.stat b{display:block;font-size:1.7rem;line-height:1.15;color:var(--btn);font-weight:800}
+.stat span{display:block;font-size:.85rem;font-weight:600;margin-top:2px}
+.gbar{display:flex;gap:8px;align-items:stretch}
+.gbar input{flex:1 1 0;min-width:0}
+.gbar .btn{white-space:nowrap;padding:0 14px}
+.pick{display:grid;gap:8px}
+.pick .btn{padding:12px 14px;text-align:left}
+@media (prefers-reduced-motion:reduce){.stat{transition:none}}
 .wrap{display:flex;flex-direction:column;min-height:calc(100vh - 8px)}
 .wrap>*{min-width:0}
 .hname{font-size:1.6rem;font-weight:700;margin:16px 0 10px;letter-spacing:-.01em;word-break:break-word}
@@ -120,7 +132,15 @@ label{display:block;font-size:.88rem;color:var(--mute);margin:10px 0 4px}
       <div class="l">Your key</div><div class="v" id="hkey"></div>
       <div class="l">Approved on</div><div class="v" id="hap"></div>
     </div>
-    <input type="search" id="gq" placeholder="Quick search…" aria-label="Quick search">
+    <div class="stats" id="stats">
+      <button class="stat" data-go="riders"><b id="st-riders">0</b><span>Riders</span></button>
+      <button class="stat" data-go="vendors"><b id="st-vendors">0</b><span>Vendors</span></button>
+      <button class="stat" data-go="customers"><b id="st-customers">0</b><span>Customers</span></button>
+    </div>
+    <div class="gbar">
+      <input type="search" id="gq" placeholder="Quick search…" aria-label="Quick search">
+      <button class="btn" id="gadd">+ Add</button>
+    </div>
     <div id="gres"></div>
     <div class="about">
       <h3>About this app</h3>
@@ -173,6 +193,16 @@ label{display:block;font-size:.88rem;color:var(--mute);margin:10px 0 4px}
   </div>
 </div>
 
+<dialog id="cdlg">
+  <h2>Quick add</h2>
+  <div class="pick">
+    <button class="btn ghost" data-add="riders">Rider</button>
+    <button class="btn ghost" data-add="vendors">Vendor</button>
+    <button class="btn ghost" data-add="customers">Customer</button>
+  </div>
+  <div class="row"><button class="btn ghost" id="ccancel">Cancel</button></div>
+</dialog>
+
 <dialog id="dlg">
   <h2 id="dtitle"></h2>
   <div id="fields"></div>
@@ -213,7 +243,15 @@ let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function tagify(s){return String(s||'').split(/[,;]+/).map(x=>x.trim()).filter(Boolean).map(x=>'<span class="tag">'+esc(x)+'</span>').join('');}
 
-function fitBox(){}
+function fitBox(){
+  const box=document.querySelector('.tablebox');
+  if(!box.offsetParent)return;
+  const top=box.getBoundingClientRect().top+window.pageYOffset,info=$('#info');
+  const reserve=(info?info.offsetHeight:0)+44;
+  box.style.height=Math.max(260,Math.round(window.innerHeight-top-reserve))+'px';
+}
+window.addEventListener('orientationchange',()=>setTimeout(fitBox,200));
+window.addEventListener('load',fitBox);
 window.addEventListener('resize',()=>fitBox());
 function render(){
   syncSort();
@@ -333,7 +371,7 @@ function renderHome(){
   $('#hname').textContent=nm;$('#dname').textContent=nm;
   $('#hkey').textContent=deviceKey().replace(/(.{4})(?=.)/g,'$1-');
   $('#hap').textContent=fmtTime(me&&me.approved);
-  for(const k in CFG)$('#cnt-'+k).textContent=data[k].length;
+  for(const k in CFG){$('#cnt-'+k).textContent=data[k].length;$('#st-'+k).textContent=data[k].length;}
   gsearch();
 }
 function gsearch(){
@@ -432,6 +470,10 @@ $('#lcheck').onclick=()=>{$('#lmsg').textContent='Checking…';pull();};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull();});
 
 $('#gq').addEventListener('input',gsearch);
+$('#gadd').onclick=()=>$('#cdlg').showModal();
+$('#ccancel').onclick=()=>$('#cdlg').close();
+$('#cdlg').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(b){$('#cdlg').close();tab=b.dataset.add;openForm(null);}});
+$('#stats').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)setView('list',b.dataset.go);});
 $('#menuBtn').onclick=openMenu;$('#scrim').onclick=closeMenu;$('#back').onclick=()=>setView('home');
 $('#drawer').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)setView('list',b.dataset.go);});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu();});
