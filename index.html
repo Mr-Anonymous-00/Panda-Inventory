@@ -275,7 +275,7 @@ function openForm(key){
   editing=key;const c=CFG[tab].cols,r=key?data[tab].find(x=>x._k===key):{};
   $('#dtitle').textContent=(key?'Edit ':'Add ')+CFG[tab].one;
   $('#fields').innerHTML=c.map(([k,l])=>'<label for="f_'+k+'">'+l+'</label>'+(k==='address'?'<textarea id="f_'+k+'" rows="2">'+esc(r[k])+'</textarea>':'<input id="f_'+k+'" value="'+esc(r[k])+'"'+(k==='phone'?' inputmode="tel"':'')+'>')).join('');
-  $('#dlg').showModal();
+  openDlg($('#dlg'));
 }
 function saveForm(){
   const c=CFG[tab].cols,o={};c.forEach(([k])=>o[k]=$('#f_'+k).value.trim());
@@ -359,13 +359,33 @@ function dupCheck(o){
 const ME_KEY='rider-manager-me';
 let me=null;
 function fmtTime(v){if(!v)return '—';const d=new Date(v);return isNaN(d)?String(v):d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'});}
-function openMenu(){$('#drawer').classList.add('open');$('#scrim').classList.add('open');}
-function closeMenu(){$('#drawer').classList.remove('open');$('#scrim').classList.remove('open');}
-function setView(v,t){
+function menuUI(on){$('#drawer').classList.toggle('open',on);$('#scrim').classList.toggle('open',on);}
+function isList(){return !$('#list').hidden;}
+function applyView(v,t){
   $('#home').hidden=v!=='home';$('#list').hidden=v!=='list';
   if(t){tab=t;q='';$('#q').value='';}
-  closeMenu();render();window.scrollTo(0,0);
+  render();window.scrollTo(0,0);
 }
+function openMenu(){history.pushState({v:isList()?'list':'home',t:tab,menu:1},'');menuUI(true);}
+function closeMenu(){if(history.state&&history.state.menu)history.back();else menuUI(false);}
+function setView(v,t){
+  const menuOpen=history.state&&history.state.menu,st={v:v,t:t||tab};
+  menuUI(false);
+  if(menuOpen||isList()===(v==='list')||v==='home')history.replaceState(st,'');
+  else history.pushState(st,'');
+  applyView(v,t);
+}
+function goBack(){if(history.state&&history.state.v==='list'&&!history.state.menu)history.back();else setView('home');}
+let skipBack=false;
+function openDlg(d){if(!(history.state&&history.state.dlg))history.pushState(Object.assign({},history.state,{dlg:1}),'');d.showModal();}
+window.addEventListener('popstate',e=>{
+  const open=document.querySelectorAll('dialog[open]');
+  if(open.length){open.forEach(d=>{skipBack=true;d.close();});return;}
+  const st=e.state||{v:'home'};
+  if(st.menu){menuUI(true);return;}
+  menuUI(false);applyView(st.v,st.t);
+});
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>{if(skipBack){skipBack=false;return;}if(history.state&&history.state.dlg)history.back();}));
 function renderHome(){
   const nm=(me&&me.name)||'Welcome';
   $('#hname').textContent=nm;$('#dname').textContent=nm;
@@ -470,17 +490,18 @@ $('#lcheck').onclick=()=>{$('#lmsg').textContent='Checking…';pull();};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull();});
 
 $('#gq').addEventListener('input',gsearch);
-$('#gadd').onclick=()=>$('#cdlg').showModal();
+$('#gadd').onclick=()=>openDlg($('#cdlg'));
 $('#ccancel').onclick=()=>$('#cdlg').close();
-$('#cdlg').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(b){$('#cdlg').close();tab=b.dataset.add;openForm(null);}});
+$('#cdlg').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(b){skipBack=true;$('#cdlg').close();tab=b.dataset.add;openForm(null);}});
 $('#stats').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)setView('list',b.dataset.go);});
-$('#menuBtn').onclick=openMenu;$('#scrim').onclick=closeMenu;$('#back').onclick=()=>setView('home');
+$('#menuBtn').onclick=openMenu;$('#scrim').onclick=closeMenu;$('#back').onclick=goBack;
 $('#drawer').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)setView('list',b.dataset.go);});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu();});
 $('#sort').onchange=e=>{sortBy=e.target.value;render();};
 $('#refresh').onclick=async()=>{const b=$('#refresh');b.disabled=true;clearTimeout(pt);if(dirty)await push();await pull();b.disabled=false;};
 
 {const l=document.createElement('link');l.rel='icon';l.type='image/png';l.href=document.querySelector('#lock img').src;document.head.appendChild(l);}
+try{history.replaceState({v:'home'},'');}catch(e){}
 try{me=JSON.parse(localStorage.getItem(ME_KEY)||'null');}catch(e){me=null;}
 load();render();showLock('Checking approval…');pull();
 </script>
